@@ -33,12 +33,7 @@ import { history, project } from "./messages"
 import { analyzeContextTokens } from "../commands/context"
 import { buildStatsReport } from "../commands/stats"
 import { rpc } from "./rpc"
-
-// Extension point for future model-invisible V2 reports. Never use synthetic()
-// here: its text would enter the model's context, unlike V1 ignored messages.
-export async function report(logger: Logger, text: string, sessionID?: string) {
-    logger.debug("V2 report (display pending)", { sessionID, text })
-}
+import { filterDisplayOnlyMessages, sendDisplayOnlyMessage } from "./notifications"
 
 export async function setup(ctx: Plugin.Context) {
     const warnings = {
@@ -50,12 +45,20 @@ export async function setup(ctx: Plugin.Context) {
     }
     const config = getConfig({ directory: ctx.location.directory, client: warnings })
     if (!config.enabled) {
+        // Previously saved reports must remain display-only after disabling DCP.
+        for (const kind of ["context", "compaction"] as const)
+            await ctx.session.hook(kind, async (event) => {
+                event.messages = filterDisplayOnlyMessages(event.messages)
+            })
         await ctx.rpc.register(
             { ...rpc, methods: { status: rpc.methods.status } },
             { status: async () => ({ enabled: false }) },
         )
         return
     }
+    // V2 has no server toast surface. Route session notifications through the
+    // conversation, preserving the full report even with a legacy toast setting.
+    config.pruneNotificationType = "chat"
     const logger = new Logger(config.debug)
     const prompts = new PromptStore(
         logger,
@@ -108,11 +111,11 @@ export async function setup(ctx: Plugin.Context) {
                 path: { id: string }
                 body: { parts: Array<{ text: string }> }
             }) =>
-                report(logger, input.body.parts.map((part) => part.text).join("\n"), input.path.id),
-        },
-        tui: {
-            showToast: async (input: { body: { message: string } }) =>
-                report(logger, input.body.message),
+                sendDisplayOnlyMessage(
+                    ctx,
+                    input.path.id,
+                    input.body.parts.map((part) => part.text).join("\n"),
+                ),
         },
     }
 
@@ -162,18 +165,6 @@ export async function setup(ctx: Plugin.Context) {
         if (state.compressPermission === "deny") throw new Error("DCP compression is denied")
     }
 
-    // permission.assert exists from OpenCode 2.0.29; the plugin types used here predate it.
-    const permission = ctx.permission as typeof ctx.permission & {
-        assert?: (input: {
-            sessionID: string
-            agent?: string
-            action: string
-            resources: string[]
-            save?: string[]
-            source?: { type: "tool"; messageID: string; id: string }
-        }) => Promise<void>
-    }
-
     await ctx.model.transform((editor) => {
         limits.clear()
         for (const model of editor.list())
@@ -186,19 +177,13 @@ export async function setup(ctx: Plugin.Context) {
         if (!new URL(event.request.url).pathname.endsWith("/responses")) return
         event.response = new Response(cleanResponsesStream(event.response.body), event.response)
     })
-    // experimental.ws.receive exists from OpenCode 2.0.6; the plugin types used here predate it.
-    const sockets = ctx.session as unknown as {
-        hook(
-            name: "experimental.ws.receive",
-            callback: (event: { frame: string }) => void,
-        ): Promise<unknown>
-    }
-    await sockets.hook("experimental.ws.receive", (event) => {
+    await ctx.session.hook("experimental.ws.receive", (event) => {
         event.frame = cleanResponsesEvent(event.frame)
     })
     for (const kind of ["context", "compaction"] as const)
         await ctx.session.hook(kind, (event) =>
             serial(event.sessionID, async () => {
+                event.messages = filterDisplayOnlyMessages(event.messages)
                 const { state, entries, session, messages } = await load(
                     event.sessionID,
                     event.agent,
@@ -292,15 +277,15 @@ export async function setup(ctx: Plugin.Context) {
                             agent: context.agent,
                             directory: ctx.location.directory,
                             worktree: ctx.location.directory,
-                            abort: new AbortController().signal,
+                            abort: context.signal,
                             ask: async () => {
                                 allowed(state)
                                 if (state.compressPermission !== "ask") return
-                                if (!permission.assert)
+                                if (!ctx.permission?.assert)
                                     throw new Error(
                                         "DCP: compress permission 'ask' requires OpenCode 2.0.29 or newer. Compression was not performed.",
                                     )
-                                await permission.assert({
+                                await ctx.permission.assert({
                                     sessionID: context.sessionID,
                                     agent: context.agent,
                                     action: "compress",

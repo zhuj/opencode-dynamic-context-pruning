@@ -3,6 +3,7 @@ import test from "node:test"
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { tool as v1Tool } from "@opencode-ai/plugin"
 import type { WithParts } from "../lib/state"
 import type { PluginConfig } from "../lib/config"
 
@@ -30,14 +31,35 @@ const logger = new Logger(false)
 
 function config(mode: "range" | "message" = "range"): PluginConfig {
     return {
-        compress: { mode, permission: "allow", protectedTools: [], protectUserMessages: false },
+        enabled: true,
+        autoUpdate: false,
+        debug: false,
+        commands: { enabled: true, protectedTools: [] },
+        compress: {
+            mode,
+            permission: "allow",
+            showCompression: false,
+            summaryBuffer: false,
+            maxContextLimit: 100000,
+            minContextLimit: 50000,
+            nudgeFrequency: 5,
+            iterationNudgeThreshold: 15,
+            nudgeForce: "soft",
+            protectedTools: [],
+            protectTags: false,
+            protectUserMessages: false,
+        },
         manualMode: { enabled: false, automaticStrategies: true },
-        experimental: { allowSubAgents: false },
+        experimental: { allowSubAgents: false, customPrompts: false },
         turnProtection: { enabled: false, turns: 4 },
-        strategies: { deduplication: { enabled: false }, purgeErrors: { enabled: false } },
+        strategies: {
+            deduplication: { enabled: false, protectedTools: [] },
+            purgeErrors: { enabled: false, turns: 4, protectedTools: [] },
+        },
         pruneNotification: "off",
+        pruneNotificationType: "chat",
         protectedFilePatterns: [],
-    } as PluginConfig
+    }
 }
 
 function messages(sessionID: string): WithParts[] {
@@ -68,12 +90,16 @@ function fixture(mode: "range" | "message") {
     const prompts = new PromptStore(logger, root, false, "compact")
     const ctx = { client, state, config: settings, logger, prompts }
     const tool = mode === "range" ? createCompressRangeTool(ctx) : createCompressMessageTool(ctx)
-    const run = {
+    const run: Parameters<typeof tool.execute>[1] = {
         sessionID,
         messageID: "msg_compress",
+        agent: "build",
+        directory: root,
+        worktree: root,
+        abort: new AbortController().signal,
         ask: async () => {},
         metadata() {},
-    } as Parameters<typeof tool.execute>[1]
+    }
     return { raw, state, settings, client, tool, run, sessionID }
 }
 
@@ -273,7 +299,10 @@ test("V2 prompt defaults, schemas and reloads all describe compact IDs", () => {
         const { tool } = fixture(mode)
         assert.match(tool.description, /@4@/)
         assert.doesNotMatch(tool.description, /mNNNN|m000\d|dcp-message-id|XML/)
-        const schema = tool.args.content.element.shape
+        const content = tool.args.content
+        assert.ok(content instanceof v1Tool.schema.ZodArray)
+        assert.ok(content.element instanceof v1Tool.schema.ZodObject)
+        const schema = content.element.shape
         assert.match((mode === "range" ? schema.startId : schema.messageId).description, /@1@/)
     }
     const overrides = join(process.env.OPENCODE_CONFIG_DIR!, "dcp-prompts", "overrides")

@@ -1,6 +1,14 @@
-import type { Message, ContentPart, ToolResultPart } from "@opencode/ai/schema/messages"
+import { isDeepStrictEqual } from "node:util"
+import {
+    Message,
+    type ContentPart,
+    type ToolCallPart,
+    type ToolResultPart,
+} from "@opencode/ai/effect"
 import type { Plugin } from "@opencode/plugin"
+import type { SessionRequestMessage } from "@opencode/plugin/promise/session"
 import type { WithParts } from "../state"
+import { isDisplayOnlyMessage } from "./notifications"
 
 type History = Awaited<ReturnType<Plugin.Context["session"]["context"]>>
 type Session = Awaited<ReturnType<Plugin.Context["session"]["get"]>>
@@ -28,6 +36,7 @@ function info(id: string, role: string, session: Session, entry?: History[number
 // authoritative for reasoning, media, checkpoints, and provider metadata.
 export function history(entries: History, session: Session): WithParts[] {
     return entries.flatMap((entry): WithParts[] => {
+        if (isDisplayOnlyMessage(entry)) return []
         const base = { sessionID: session.id, messageID: entry.id }
         if (entry.type === "assistant") {
             const parts = entry.content.map((part, index) => {
@@ -89,13 +98,13 @@ function output(content: ReadonlyArray<{ type: string; text?: string }>): unknow
         : structuredClone(content)
 }
 
-export function project(native: Message[], entries: History, session: Session) {
+export function project(native: SessionRequestMessage[], entries: History, session: Session) {
     const byID = new Map(entries.map((entry) => [entry.id, entry]))
     // Providers can reuse tool call IDs across turns, so pair each result with the
     // closest preceding call that has the same ID.
-    const calls = new Map<string, { part: ContentPart; messageId?: string }>()
-    const results = new Map<ContentPart, ToolResultPart>()
-    const owners = new Map<ContentPart, string>()
+    const calls = new Map<string, { part: ToolCallPart; messageId?: string }>()
+    const results = new Map<ToolCallPart, ToolResultPart>()
+    const owners = new Map<ToolResultPart, string>()
     const links = new Map<ContentPart, Part>()
     const originals = new Map<string, WithParts>()
     const messages: WithParts[] = []
@@ -126,8 +135,8 @@ export function project(native: Message[], entries: History, session: Session) {
                     ...base,
                     id: `${message.id}:${index}`,
                     type: "file",
-                    mime: part.mediaType,
-                    url: typeof part.data === "string" ? part.data : "",
+                    mime: part.media.mediaType ?? "application/octet-stream",
+                    url: part.media.source.type === "url" ? part.media.source.url : "",
                 }
             if (part.type === "tool-call") {
                 const result = results.get(part)
@@ -179,21 +188,23 @@ export function project(native: Message[], entries: History, session: Session) {
         originals.set(message.id, projected)
     }
 
-    function restore(): Message[] {
+    function restore(): SessionRequestMessage[] {
         const retained = new Set(messages.map((message) => message.info.id))
         const linked = new Set(links.values())
-        const output: Message[] = []
+        const output: SessionRequestMessage[] = []
         let next = 0
         const synthetic = () => {
             while (next < messages.length && !originals.has(messages[next]!.info.id)) {
                 const message = messages[next++]!
-                output.push({
-                    id: message.info.id,
-                    role: "user",
-                    content: message.parts
-                        .filter((part) => part.type === "text")
-                        .map((part) => ({ type: "text", text: part.text })),
-                })
+                output.push(
+                    Message.make({
+                        id: message.info.id,
+                        role: "user",
+                        content: message.parts
+                            .filter((part) => part.type === "text")
+                            .map((part) => ({ type: "text", text: part.text })),
+                    }),
+                )
             }
         }
         for (const message of native) {
@@ -212,16 +223,16 @@ export function project(native: Message[], entries: History, session: Session) {
                 ) ?? []
             for (const part of message.content) {
                 if (part.type === "tool-call") content.push(...added.splice(0))
-                if (
-                    part.type === "tool-result" &&
-                    originals.has(owners.get(part)!) &&
-                    !retained.has(owners.get(part)!)
-                )
-                    continue
+                const owner = part.type === "tool-result" ? owners.get(part) : undefined
+                if (owner && originals.has(owner) && !retained.has(owner)) continue
                 const edit = links.get(part)
-                if (part.type === "text" && edit?.type === "text")
+                if (part.type === "text" && edit?.type === "text" && edit.text !== part.text)
                     content.push({ ...part, text: edit.text })
-                else if (part.type === "tool-call" && edit?.type === "tool")
+                else if (
+                    part.type === "tool-call" &&
+                    edit?.type === "tool" &&
+                    !isDeepStrictEqual(edit.state.input, part.input)
+                )
                     content.push({ ...part, input: edit.state.input })
                 else if (
                     part.type === "tool-result" &&
@@ -234,7 +245,26 @@ export function project(native: Message[], entries: History, session: Session) {
                 } else content.push(part)
             }
             content.push(...added)
-            if (content.length || message.content.length === 0) output.push({ ...message, content })
+            if (content.length || message.content.length === 0) {
+                if (
+                    content.length === message.content.length &&
+                    content.every((part, index) => part === message.content[index])
+                ) {
+                    output.push(message)
+                    continue
+                }
+                // Build only the role-specific shell: host-owned Media.Asset
+                // instances can come from a different SDK copy and must not be
+                // normalized by this plugin's Message.make(). Edits preserve part
+                // kinds; added text belongs only to user/assistant messages.
+                const restored = Message.make({ ...message, content: [] })
+                output.push(
+                    Object.assign(restored, {
+                        content,
+                        ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
+                    }),
+                )
+            }
         }
         synthetic()
         return output

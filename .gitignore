@@ -27,6 +27,9 @@ Thumbs.db
 
 # OpenCode
 .opencode/
+.codegraph/
+.local/
+/.tmp
 
 # Python cache
 __pycache__/

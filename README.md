@@ -63,6 +63,17 @@ DCP uses its own config file, searched in order:
 
 Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes.
 
+The V2 integration requires **OpenCode 2.3.0 or newer within V2**. Pruning notifications
+and slash-command reports appear as synthetic notices only in the originating session's
+conversation. Concurrent sessions keep their own reports; session notifications do not
+use global toasts. Both `pruneNotificationType` values use this display;
+`pruneNotification: "off"` still suppresses automatic notifications. Reports do not
+resume an idle model session. They carry `guard_display_only: true` metadata and
+are excluded from model context, compaction requests, and DCP's own bookkeeping.
+The visible report is stored in `description`, with empty `text`, so OpenCode's
+retained-tail compaction cannot copy the report into a later model request.
+OpenCode V1 retains its chat/toast selection.
+
 > [!NOTE]
 > If your model has a smaller context window, lower `compress.minContextLimit` and `compress.maxContextLimit` in your configuration to match the available context.
 
