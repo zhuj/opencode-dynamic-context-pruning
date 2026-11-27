@@ -1,7 +1,7 @@
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 
 ARG PACKAGE=@opencode/cli
-ARG VERSION=2.0.4
+ARG VERSION=2.3.0
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/* \
     && npm install --prefix /opt/opencode ${PACKAGE}@${VERSION}

@@ -10,7 +10,7 @@ import pyte
 
 root = Path(sys.argv[1]) / "runtime"
 version = sys.argv[2] if len(sys.argv) > 2 else "v2"
-image = sys.argv[3] if len(sys.argv) > 3 else "dcp-lab:2.0.4"
+image = sys.argv[3] if len(sys.argv) > 3 else "dcp-lab:2.3.0"
 scenario = f"{version}-http-range"
 folder = root / scenario
 session = json.loads((folder / "result.json").read_text())["sessions"][0]

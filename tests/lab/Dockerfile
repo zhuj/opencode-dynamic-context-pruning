@@ -1,6 +1,6 @@
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 
-ARG V2=2.0.4
+ARG V2=2.3.0
 ARG V1=1.18.29
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/* \

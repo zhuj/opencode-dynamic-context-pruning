@@ -25,7 +25,8 @@ This arrangement ensures the project remains Open Source while providing a path 
 
 ## Development Setup
 
-Use Node.js and npm. From your checkout:
+Use Node.js 26.4.0 or newer and npm, matching OpenTUI 0.8.4's Node runtime
+requirement. From your checkout:
 
 ```sh
 npm ci --legacy-peer-deps
@@ -47,7 +48,7 @@ npm run format:check      # Formatting
 
 ## Compatibility
 
-DCP provides server and terminal integrations for OpenCode V1 and V2, using shared
+DCP provides server and terminal integrations for OpenCode V1 and V2 (2.3.0+), using shared
 package entrypoints and `dcp.jsonc` settings. Exercise both hosts when changing
 shared behavior.
 
@@ -55,6 +56,10 @@ Use [package.json](package.json) for dependency requirements and
 [the lab Dockerfile](tests/lab/Dockerfile) for pinned integration-test versions.
 Host-specific behavior is implemented in [index.ts](index.ts),
 [tui.tsx](tui.tsx), and [lib/v2/](lib/v2/).
+
+The V2 adapter uses the 2.3.0 SDK's typed request-message metadata in both context and
+compaction hooks. Synthetic reports are scoped to their session ID and kept out of model
+requests; the full display text is in `description`, with empty model-facing `text`.
 
 V2 uses `@4@` message IDs and `@b1@` summary IDs. Compression inputs include the
 whole marker; range summaries use `@b1@` placeholders for nested summaries.
