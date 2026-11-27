@@ -9,18 +9,21 @@ Automatically reduces token usage in OpenCode by managing conversation context.
 
 ## Installation
 
-Install from the CLI:
+Install from the OpenCode V2 CLI:
 
 ```bash
-opencode plugin @tarquinen/opencode-dcp@latest --global
+opencode plugin add @tarquinen/opencode-dcp@latest
 ```
 
 This installs the package and adds it to your global OpenCode config.
 
-## Related Project
+## Project Status
 
-[Sleev](https://sleev.ai) is a local proxy for coding agents, including Claude Code,
-Codex, and OpenCode. It provides context management through the `sleev` CLI:
+Development on DCP has slowed because most new context-management work has moved to [Sleev](https://sleev.ai) and the `sleev` CLI.
+
+Sleev builds on DCP's core ideas with more advanced context management and significantly better performance. It's a local proxy that already supports Claude Code, Codex, OpenCode, Pi, and Hermes, and can be extended to support any harness.
+
+DCP remains available for OpenCode plugin users, but new features are landing in Sleev first. If you are starting fresh, we recommend trying Sleev:
 
 ```bash
 npm i -g sleev
@@ -59,6 +62,17 @@ DCP uses its own config file, searched in order:
 3. Project: `.opencode/dcp.jsonc` (or `dcp.json`) in your project's `.opencode` directory
 
 Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes.
+
+The V2 integration requires **OpenCode 2.3.0 or newer within V2**. Pruning notifications
+and slash-command reports appear as synthetic notices only in the originating session's
+conversation. Concurrent sessions keep their own reports; session notifications do not
+use global toasts. Both `pruneNotificationType` values use this display;
+`pruneNotification: "off"` still suppresses automatic notifications. Reports do not
+resume an idle model session. They carry `guard_display_only: true` metadata and
+are excluded from model context, compaction requests, and DCP's own bookkeeping.
+The visible report is stored in `description`, with empty `text`, so OpenCode's
+retained-tail compaction cannot copy the report into a later model request.
+OpenCode V1 retains its chat/toast selection.
 
 > [!NOTE]
 > If your model has a smaller context window, lower `compress.minContextLimit` and `compress.maxContextLimit` in your configuration to match the available context.

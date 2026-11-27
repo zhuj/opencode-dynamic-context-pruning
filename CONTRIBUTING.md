@@ -25,7 +25,8 @@ This arrangement ensures the project remains Open Source while providing a path 
 
 ## Development Setup
 
-Use Node.js and npm. From your checkout:
+Use Node.js 26.4.0 or newer and npm, matching OpenTUI 0.8.4's Node runtime
+requirement. From your checkout:
 
 ```sh
 npm ci --legacy-peer-deps
@@ -47,7 +48,7 @@ npm run format:check      # Formatting
 
 ## Compatibility
 
-DCP provides server and terminal integrations for OpenCode V1 and V2, using shared
+DCP provides server and terminal integrations for OpenCode V1 and V2 (2.3.0+), using shared
 package entrypoints and `dcp.jsonc` settings. Exercise both hosts when changing
 shared behavior.
 
@@ -55,6 +56,10 @@ Use [package.json](package.json) for dependency requirements and
 [the lab Dockerfile](tests/lab/Dockerfile) for pinned integration-test versions.
 Host-specific behavior is implemented in [index.ts](index.ts),
 [tui.tsx](tui.tsx), and [lib/v2/](lib/v2/).
+
+The V2 adapter uses the 2.3.0 SDK's typed request-message metadata in both context and
+compaction hooks. Synthetic reports are scoped to their session ID and kept out of model
+requests; the full display text is in `description`, with empty model-facing `text`.
 
 V2 uses `@4@` message IDs and `@b1@` summary IDs. Compression inputs include the
 whole marker; range summaries use `@b1@` placeholders for nested summaries.
@@ -94,7 +99,7 @@ npm run sandbox -- --v1         # OpenCode V1
 ```
 
 Each launch uses the latest stable OpenCode release for the selected major version,
-rebuilds DCP and the test logger, and prepares a clean Docker image. Run
+rebuilds local DCP and the test logger, and prepares a clean Docker image. Run
 `npm run sandbox -- --help` for available options and defaults. Each launch copies
 all saved authentication from the matching host version: V1's `auth.json`, or V2's
 credential records and account selections. OpenCode handles provider authentication
@@ -119,6 +124,8 @@ npm run sandbox -- --logs                  # Latest log paths and capture counts
 npm run sandbox -- --path                  # Current profile's host directory
 npm run sandbox -- -- --continue           # Resume a session
 npm run sandbox -- --opencode VERSION      # Use an exact release for this launch
+npm run sandbox -- --dcp latest --fresh    # Test the published npm DCP in a new profile
+npm run sandbox -- --dcp 3.2.0             # Test a specific npm DCP release
 npm run sandbox -- --transport http        # Select V2's transport
 npm run sandbox -- --model PROVIDER/MODEL   # Select a model available to your account
 ```
@@ -129,6 +136,10 @@ applies to the selected model.
 Add `--v1` to manage the V1 sandbox. Model and transport choices persist.
 An exact version override applies only to that launch; otherwise the latest stable
 release is selected. `--fresh` selects a new profile for subsequent launches.
+`--dcp VERSION` uses `@tarquinen/opencode-dcp@VERSION` through OpenCode's npm plugin
+loader instead of building local DCP. It accepts npm versions, tags, and ranges on
+both V1 and V2. The test logger is still built locally. The DCP choice applies only
+to that launch; omit it or use `--dcp local` to return to the checkout.
 You can edit `dcp.jsonc` and CLI preferences; `opencode.json` is launcher-managed.
 Set `DCP_SANDBOX_DIR` to choose another state directory.
 

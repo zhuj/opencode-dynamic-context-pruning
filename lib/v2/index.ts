@@ -32,12 +32,7 @@ import { history, project } from "./messages"
 import { analyzeContextTokens } from "../commands/context"
 import { buildStatsReport } from "../commands/stats"
 import { rpc } from "./rpc"
-
-// Extension point for future model-invisible V2 reports. Never use synthetic()
-// here: its text would enter the model's context, unlike V1 ignored messages.
-export async function report(logger: Logger, text: string, sessionID?: string) {
-    logger.debug("V2 report (display pending)", { sessionID, text })
-}
+import { filterDisplayOnlyMessages, sendDisplayOnlyMessage } from "./notifications"
 
 export async function setup(ctx: Plugin.Context) {
     const warnings = {
@@ -49,12 +44,20 @@ export async function setup(ctx: Plugin.Context) {
     }
     const config = getConfig({ directory: ctx.location.directory, client: warnings })
     if (!config.enabled) {
+        // Previously saved reports must remain display-only after disabling DCP.
+        for (const kind of ["context", "compaction"] as const)
+            await ctx.session.hook(kind, async (event) => {
+                event.messages = filterDisplayOnlyMessages(event.messages)
+            })
         await ctx.rpc.register(
             { ...rpc, methods: { status: rpc.methods.status } },
             { status: async () => ({ enabled: false }) },
         )
         return
     }
+    // V2 has no server toast surface. Route session notifications through the
+    // conversation, preserving the full report even with a legacy toast setting.
+    config.pruneNotificationType = "chat"
     const logger = new Logger(config.debug)
     const prompts = new PromptStore(
         logger,
@@ -107,11 +110,11 @@ export async function setup(ctx: Plugin.Context) {
                 path: { id: string }
                 body: { parts: Array<{ text: string }> }
             }) =>
-                report(logger, input.body.parts.map((part) => part.text).join("\n"), input.path.id),
-        },
-        tui: {
-            showToast: async (input: { body: { message: string } }) =>
-                report(logger, input.body.message),
+                sendDisplayOnlyMessage(
+                    ctx,
+                    input.path.id,
+                    input.body.parts.map((part) => part.text).join("\n"),
+                ),
         },
     }
 
@@ -173,6 +176,7 @@ export async function setup(ctx: Plugin.Context) {
     for (const kind of ["context", "compaction"] as const)
         await ctx.session.hook(kind, (event) =>
             serial(event.sessionID, async () => {
+                event.messages = filterDisplayOnlyMessages(event.messages)
                 const { state, entries, session, messages } = await load(
                     event.sessionID,
                     event.agent,
@@ -266,7 +270,7 @@ export async function setup(ctx: Plugin.Context) {
                             agent: context.agent,
                             directory: ctx.location.directory,
                             worktree: ctx.location.directory,
-                            abort: new AbortController().signal,
+                            abort: context.signal,
                             ask: async () => allowed(state),
                             metadata: ({ title }: { title?: string }) => {
                                 void context.progress({ title })
