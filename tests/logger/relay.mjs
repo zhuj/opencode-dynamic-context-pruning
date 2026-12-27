@@ -4,7 +4,7 @@ import { mkdirSync, appendFileSync } from "node:fs"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
 import { WebSocket, WebSocketServer } from "ws"
-import { defaultDirectory, decode } from "./dist/log.js"
+import { defaultDirectory, decode } from "./capture-utils.mjs"
 
 // Native V2 exposes a handshake hook, but no hook for the frames themselves.
 export function createRelay({ directory = defaultDirectory() } = {}) {

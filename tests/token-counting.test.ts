@@ -181,6 +181,8 @@ test("countTokens matches the tokenizer package and stays fast across many calls
         "Crème brûlée, ﬁ ligature and emoji 🚀",
         JSON.stringify({ path: "src/index.ts", edits: [{ line: 1, text: "const x = 1" }] }),
         "<|endoftext|> special tokens are counted",
+        "<META_START>system<META_END>hello<EOT><SOS><META>",
+        "空白とテキスト     \t\nภาษาไทย 123",
     ]
     for (const sample of samples) {
         assert.equal(countTokens(sample), anthropicTokenizer.countTokens(sample))

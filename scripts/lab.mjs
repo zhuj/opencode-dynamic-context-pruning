@@ -13,13 +13,10 @@ const runtime = join(root, "runtime")
 const live = process.argv.includes("--live")
 mkdirSync(artifacts, { recursive: true, mode: 0o700 })
 mkdirSync(runtime, { recursive: true, mode: 0o700 })
-execFileSync("npm", ["pack", "--pack-destination", artifacts], {
+execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", artifacts], {
     cwd: join(repo, "tests/logger"),
     stdio: "pipe",
 })
-if (!live && !process.argv.includes("--built")) {
-    execFileSync("npm", ["run", "build"], { cwd: repo, stdio: "inherit" })
-}
 execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", artifacts], {
     cwd: repo,
     stdio: "pipe",
@@ -27,7 +24,7 @@ execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", artifacts
 console.log(`Lab output: ${root}`)
 const auth = join(artifacts, "auth.json")
 try {
-    if (live) copyAuth(2, auth, "dcp-lab:2.3.0")
+    if (live) copyAuth(2, auth, "dcp-lab:2.6.0")
     execFileSync(
         "docker",
         [
@@ -44,7 +41,7 @@ try {
             `type=bind,source=${join(repo, "tests/lab")},target=/test,readonly`,
             "--mount",
             `type=bind,source=${join(repo, "scripts/sandbox")},target=/sandbox,readonly`,
-            "dcp-lab:2.3.0",
+            "dcp-lab:2.6.0",
             "node",
             live ? "/test/live.mjs" : "/test/run.mjs",
         ],

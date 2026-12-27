@@ -19,7 +19,7 @@
         "autoUpdate": {
             "type": "boolean",
             "default": true,
-            "description": "Automatically update npm-installed DCP when a newer npm latest version is available. Version-locked plugin specs are not updated."
+            "description": "OpenCode V1 only: automatically update eligible npm-installed DCP when a newer npm latest version is available. Version-locked plugin specs are not updated. DCP does not run this updater on V2."
         },
         "debug": {
             "type": "boolean",

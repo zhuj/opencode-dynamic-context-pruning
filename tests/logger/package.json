@@ -4,24 +4,25 @@
     "private": true,
     "type": "module",
     "description": "Request capture for DCP development and sandbox testing",
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
+    "main": "./index.ts",
+    "types": "./index.ts",
     "files": [
-        "dist",
+        "index.ts",
+        "log.ts",
+        "v1.ts",
+        "v2.ts",
+        "capture-utils.mjs",
         "server.js",
         "relay.mjs",
         "readable.mjs"
     ],
     "scripts": {
-        "clean": "rm -rf dist",
-        "build": "npm run clean && tsc",
-        "prepack": "npm run build",
         "typecheck": "tsc --noEmit",
-        "test": "npm run build && node --test tests/*.test.mjs"
+        "test": "node --import tsx --test tests/*.test.mjs"
     },
     "peerDependencies": {
         "@opencode-ai/plugin": ">=1.18.29",
-        "@opencode/plugin": "^2.3.0"
+        "@opencode/plugin": "^2.6.0"
     },
     "peerDependenciesMeta": {
         "@opencode-ai/plugin": {
@@ -32,6 +33,6 @@
         }
     },
     "dependencies": {
-        "ws": "^8.21.3"
+        "ws": "^8.23.4"
     }
 }

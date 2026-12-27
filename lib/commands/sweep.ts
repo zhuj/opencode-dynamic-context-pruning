@@ -12,7 +12,7 @@ import type { SessionState, WithParts, ToolParameterEntry } from "../state"
 import type { PluginConfig } from "../config"
 import { sendIgnoredMessage } from "../ui/notification"
 import { formatPrunedItemsList } from "../ui/utils"
-import { getCurrentParams, getTotalToolTokens } from "../token-utils"
+import { countToolTokens, getCurrentParams } from "../token-utils"
 import { isIgnoredUserMessage } from "../messages/query"
 import { buildToolIdList } from "../messages/utils"
 import { saveSessionState } from "../state/persistence"
@@ -42,12 +42,15 @@ function findLastUserMessageIndex(messages: WithParts[]): number {
     return -1
 }
 
-function collectToolIdsAfterIndex(
+type ToolPart = Extract<WithParts["parts"][number], { type: "tool" }>
+
+function collectToolPartsAfterIndex(
     state: SessionState,
     messages: WithParts[],
     afterIndex: number,
-): string[] {
-    const toolIds: string[] = []
+    selectedIds?: ReadonlySet<string>,
+): Map<string, ToolPart> {
+    const toolParts = new Map<string, ToolPart>()
 
     for (let i = afterIndex + 1; i < messages.length; i++) {
         const msg = messages[i]
@@ -55,16 +58,60 @@ function collectToolIdsAfterIndex(
             continue
         }
         const parts = Array.isArray(msg.parts) ? msg.parts : []
-        if (parts.length > 0) {
-            for (const part of parts) {
-                if (part.type === "tool" && part.callID && part.tool) {
-                    toolIds.push(part.callID)
-                }
+        for (const part of parts) {
+            if (
+                part.type === "tool" &&
+                part.callID &&
+                part.tool &&
+                (!selectedIds || selectedIds.has(part.callID))
+            ) {
+                toolParts.set(part.callID, part)
             }
         }
     }
 
-    return toolIds
+    return toolParts
+}
+
+function isInputObject(input: unknown): boolean {
+    return typeof input === "object" && input !== null && !Array.isArray(input)
+}
+
+function classifyToolPart(
+    part: ToolPart,
+    protectedTools: string[],
+    protectedFiles: string[],
+): "protected" | "unresolved" | "eligible" {
+    const toolState = part.state
+    const input = toolState?.input
+    const metadata = toolState && "metadata" in toolState ? toolState.metadata : undefined
+    if (isToolProtected(part.tool, input, protectedTools, protectedFiles, metadata)) {
+        return "protected"
+    }
+    if (protectedFiles.length > 0 && !isInputObject(input)) {
+        return "unresolved"
+    }
+    if (part.tool === "execute" && (protectedTools.length > 0 || protectedFiles.length > 0)) {
+        // One output can contain results from multiple calls. Without the nested calls,
+        // a non-matching parent tool name does not establish that the output is safe to sweep.
+        const calls: unknown = metadata?.toolCalls
+        if (
+            !Array.isArray(calls) ||
+            calls.some(
+                (call: unknown) =>
+                    typeof call !== "object" ||
+                    call === null ||
+                    !("tool" in call) ||
+                    typeof call.tool !== "string" ||
+                    call.tool.length === 0 ||
+                    (protectedFiles.length > 0 &&
+                        (!("input" in call) || !isInputObject(call.input))),
+            )
+        ) {
+            return "unresolved"
+        }
+    }
+    return "eligible"
 }
 
 function formatNoUserMessage(): string {
@@ -86,7 +133,8 @@ function formatSweepMessage(
     toolIds: string[],
     toolMetadata: Map<string, ToolParameterEntry>,
     workingDirectory?: string,
-    skippedProtected?: number,
+    skippedProtected = 0,
+    skippedUnresolved = 0,
 ): string {
     const lines: string[] = []
 
@@ -101,9 +149,6 @@ function formatSweepMessage(
         } else {
             lines.push(`No tools found to sweep.`)
         }
-        if (skippedProtected && skippedProtected > 0) {
-            lines.push(`(${skippedProtected} protected tool(s) skipped)`)
-        }
     } else {
         if (mode === "since-user") {
             lines.push(`Swept ${toolCount} tool(s) since the previous user message.`)
@@ -111,9 +156,14 @@ function formatSweepMessage(
             lines.push(`Swept the last ${toolCount} tool(s).`)
         }
         lines.push(`Tokens saved: ~${tokensSaved.toLocaleString()}`)
-        if (skippedProtected && skippedProtected > 0) {
-            lines.push(`(${skippedProtected} protected tool(s) skipped)`)
-        }
+    }
+    if (skippedProtected > 0) {
+        lines.push(`(${skippedProtected} protected tool(s) skipped)`)
+    }
+    if (skippedUnresolved > 0) {
+        lines.push(`(${skippedUnresolved} tool(s) skipped because protection could not be checked)`)
+    }
+    if (toolCount > 0) {
         lines.push("")
         const itemLines = formatPrunedItemsList(toolIds, toolMetadata, workingDirectory)
         lines.push(...itemLines)
@@ -127,6 +177,7 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
 
     const params = getCurrentParams(state, messages, logger)
     const protectedTools = config.commands.protectedTools
+    const protectedFiles = config.protectedFilePatterns
 
     syncToolCache(state, config, logger, messages)
     buildToolIdList(state, messages)
@@ -136,6 +187,7 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
     const isLastNMode = numArg !== null && !isNaN(numArg) && numArg > 0
 
     let toolIdsToSweep: string[]
+    let toolParts: Map<string, ToolPart>
     let mode: "since-user" | "last-n"
 
     if (isLastNMode) {
@@ -143,6 +195,7 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
         mode = "last-n"
         const startIndex = Math.max(0, state.toolIdList.length - numArg!)
         toolIdsToSweep = state.toolIdList.slice(startIndex)
+        toolParts = collectToolPartsAfterIndex(state, messages, -1, new Set(toolIdsToSweep))
         logger.info(`Sweep command: last ${numArg} mode, found ${toolIdsToSweep.length} tools`)
     } else {
         // Mode: Sweep since last user message
@@ -156,51 +209,58 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
             logger.info("Sweep command: no user message found")
             return
         } else {
-            toolIdsToSweep = collectToolIdsAfterIndex(state, messages, lastUserMsgIndex)
+            toolParts = collectToolPartsAfterIndex(state, messages, lastUserMsgIndex)
+            toolIdsToSweep = [...toolParts.keys()]
             logger.info(
                 `Sweep command: found last user at index ${lastUserMsgIndex}, sweeping ${toolIdsToSweep.length} tools`,
             )
         }
     }
 
-    // Filter out already-pruned tools, protected tools, and protected file paths
-    const newToolIds = toolIdsToSweep.filter((id) => {
+    const newToolIds: string[] = []
+    const toolMetadata = new Map<string, ToolParameterEntry>()
+    let skippedProtected = 0
+    let skippedUnresolved = 0
+    let tokensSaved = 0
+
+    for (const id of new Set(toolIdsToSweep)) {
         if (state.prune.tools.has(id)) {
-            return false
+            continue
         }
         const entry = state.toolParameters.get(id)
-        if (!entry) {
-            return true
-        }
-        if (
+        const part = toolParts.get(id)
+        const protection = part
+            ? classifyToolPart(part, protectedTools, protectedFiles)
+            : "unresolved"
+        // A cached match still counts, but a cached non-match may predate completion metadata.
+        const cachedProtected =
+            entry &&
             isToolProtected(
                 entry.tool,
                 entry.parameters,
                 protectedTools,
-                config.protectedFilePatterns,
+                protectedFiles,
                 entry.metadata,
             )
-        ) {
-            logger.debug(`Sweep: skipping protected tool ${entry.tool} (${id})`)
-            return false
+        if (cachedProtected || protection === "protected") {
+            skippedProtected++
+            logger.debug(`Sweep: skipping protected tool (${id})`)
+            continue
         }
-        return true
-    })
+        if (protection === "unresolved" || !part) {
+            skippedUnresolved++
+            logger.debug(`Sweep: could not check protection for tool (${id})`)
+            continue
+        }
 
-    // Count how many were skipped due to protection
-    const skippedProtected = toolIdsToSweep.filter((id) => {
-        const entry = state.toolParameters.get(id)
-        if (!entry) {
-            return false
+        const tokenCount = entry?.tokenCount ?? countToolTokens(part)
+        state.prune.tools.set(id, tokenCount)
+        tokensSaved += tokenCount
+        newToolIds.push(id)
+        if (entry) {
+            toolMetadata.set(id, entry)
         }
-        return isToolProtected(
-            entry.tool,
-            entry.parameters,
-            protectedTools,
-            config.protectedFilePatterns,
-            entry.metadata,
-        )
-    }).length
+    }
 
     if (newToolIds.length === 0) {
         const message = formatSweepMessage(
@@ -211,31 +271,16 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
             new Map(),
             workingDirectory,
             skippedProtected,
+            skippedUnresolved,
         )
         await sendIgnoredMessage(client, sessionId, message, params, logger)
-        logger.info("Sweep command: no new tools to sweep", { skippedProtected })
+        logger.info("Sweep command: no new tools to sweep", { skippedProtected, skippedUnresolved })
         return
     }
 
-    const tokensSaved = getTotalToolTokens(state, newToolIds)
-
-    // Add to prune list
-    for (const id of newToolIds) {
-        const entry = state.toolParameters.get(id)
-        state.prune.tools.set(id, entry?.tokenCount ?? 0)
-    }
     state.stats.pruneTokenCounter += tokensSaved
     state.stats.totalPruneTokens += state.stats.pruneTokenCounter
     state.stats.pruneTokenCounter = 0
-
-    // Collect metadata for logging
-    const toolMetadata: Map<string, ToolParameterEntry> = new Map()
-    for (const id of newToolIds) {
-        const entry = state.toolParameters.get(id)
-        if (entry) {
-            toolMetadata.set(id, entry)
-        }
-    }
 
     // Persist state
     saveSessionState(state, logger).catch((err) =>
@@ -250,6 +295,7 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
         toolMetadata,
         workingDirectory,
         skippedProtected,
+        skippedUnresolved,
     )
     await sendIgnoredMessage(client, sessionId, message, params, logger)
 
@@ -257,6 +303,7 @@ export async function handleSweepCommand(ctx: SweepCommandContext): Promise<void
         toolsSwept: newToolIds.length,
         tokensSaved,
         skippedProtected,
+        skippedUnresolved,
         mode,
         tools: Array.from(toolMetadata.entries()).map(([id, entry]) => ({
             id,

@@ -363,7 +363,8 @@ test("V2.3 projection retains live media assets and metadata while injecting mes
             "projection must preserve Asset's private state and methods",
         )
         assert.deepEqual(part.media.inline(), asset.inline())
-        assert.deepEqual(part.providerMetadata, { test: { key: "asset" } })
+        assert.equal(part, native[0]!.content[0], "native media parts must remain untouched")
+        assert.deepEqual(part.native, { test: { key: "asset" } })
         assert.equal(restored[0]!.metadata, metadata)
         assert.match(JSON.stringify(restored[0]!.content.at(-1)), /@1@/)
     }

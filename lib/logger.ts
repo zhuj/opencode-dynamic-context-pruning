@@ -15,7 +15,7 @@ export class Logger {
 
     private async ensureLogDir() {
         if (!existsSync(this.logDir)) {
-            await mkdir(this.logDir, { recursive: true })
+            await mkdir(this.logDir, { recursive: true, mode: 0o700 })
         }
     }
 
@@ -80,11 +80,11 @@ export class Logger {
 
             const dailyLogDir = join(this.logDir, "daily")
             if (!existsSync(dailyLogDir)) {
-                await mkdir(dailyLogDir, { recursive: true })
+                await mkdir(dailyLogDir, { recursive: true, mode: 0o700 })
             }
 
             const logFile = join(dailyLogDir, `${new Date().toISOString().split("T")[0]}.log`)
-            await writeFile(logFile, logLine, { flag: "a" })
+            await writeFile(logFile, logLine, { flag: "a", mode: 0o600 })
         } catch (error) {}
     }
 
@@ -212,7 +212,7 @@ export class Logger {
         try {
             const contextDir = join(this.logDir, "context", sessionId)
             if (!existsSync(contextDir)) {
-                await mkdir(contextDir, { recursive: true })
+                await mkdir(contextDir, { recursive: true, mode: 0o700 })
             }
 
             const minimized = this.minimizeForDebug(messages).filter(
@@ -220,7 +220,7 @@ export class Logger {
             )
             const timestamp = new Date().toISOString().replace(/[:.]/g, "-")
             const contextFile = join(contextDir, `${timestamp}.json`)
-            await writeFile(contextFile, JSON.stringify(minimized, null, 2))
+            await writeFile(contextFile, JSON.stringify(minimized, null, 2), { mode: 0o600 })
         } catch (error) {}
     }
 }

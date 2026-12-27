@@ -1,30 +1,13 @@
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, rename, writeFile } from "node:fs/promises"
-import { homedir } from "node:os"
 import { join } from "node:path"
-
-export const defaultDirectory = () =>
-    process.env.REQUEST_LOG_DIR ||
-    join(
-        process.env.XDG_CONFIG_HOME || join(homedir(), ".config"),
-        "opencode",
-        "logs",
-        "request-logger",
-    )
+import { defaultDirectory, decode } from "./capture-utils.mjs"
 
 export interface Scope {
     sessionID: string
     kind?: string
     agent?: string
     model?: unknown
-}
-
-export function decode(text: string): unknown {
-    try {
-        return JSON.parse(text)
-    } catch {
-        return text
-    }
 }
 
 export class Capture {

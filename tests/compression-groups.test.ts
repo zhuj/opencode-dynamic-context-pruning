@@ -358,6 +358,55 @@ test("decompress groups batched message compressions by tool call", async () => 
     assert.ok(blocks.every((block) => block.active))
 })
 
+test("recompress leaves a newer summary at the same anchor active", async () => {
+    const sessionID = `ses_recompress_anchor_conflict_${process.pid}_${Date.now()}`
+    const rawMessages = buildMessages(sessionID)
+    const state = createSessionState()
+    const logger = new Logger(false)
+    const reports: string[] = []
+    const client = {
+        session: {
+            messages: async () => ({ data: rawMessages }),
+            get: async () => ({ data: { parentID: null } }),
+            prompt: async ({ body }: { body: { parts: Array<{ text: string }> } }) => {
+                reports.push(body.parts[0]?.text ?? "")
+            },
+        },
+    }
+    const tool = createCompressMessageTool({
+        client,
+        state,
+        logger,
+        config: buildConfig("message"),
+        prompts: {
+            reload() {},
+            getRuntimePrompts() {
+                return { compressRange: "", compressMessage: "" }
+            },
+        },
+    } as any)
+    const command = { client, state, logger, sessionId: sessionID, messages: rawMessages }
+
+    async function compress(topic: string, messageID: string) {
+        await tool.execute(
+            { topic, content: [{ messageId: "m0002", topic, summary: topic + " summary" }] },
+            { ask: async () => {}, metadata: () => {}, sessionID, messageID },
+        )
+        appendOriginMessage(rawMessages, sessionID, messageID)
+    }
+
+    await compress("Older", "msg-origin-older")
+    await handleDecompressCommand({ ...command, args: ["1"] })
+    await compress("Newer", "msg-origin-newer")
+    await handleRecompressCommand({ ...command, args: [] }) // Refresh render indexes before the snapshot.
+    const stateBefore = structuredClone(state.prune.messages)
+
+    await handleRecompressCommand({ ...command, args: ["1"] })
+
+    assert.match(reports.at(-1) ?? "", /Compression 1 cannot be re-applied.*compression 2/)
+    assert.deepEqual(state.prune.messages, stateBefore)
+})
+
 test("decompress keeps batched ranges individually restorable", async () => {
     const sessionID = `ses_range_individual_decompress_${Date.now()}`
     const rawMessages = buildMessages(sessionID)

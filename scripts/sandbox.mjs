@@ -31,7 +31,7 @@ if (values.help) {
     console.log(`Usage: dcp-sandbox [options] [-- OpenCode arguments]
 
 Open isolated OpenCode with DCP and the bundled test logger.
-Sessions and scratch files persist. Local plugins are rebuilt on every launch.
+Sessions and scratch files persist. Local plugins are packed on every launch.
 Each launch uses the latest stable release of the selected major version.
 
   --v1                Use V1 over HTTP, with its own saved state
@@ -39,7 +39,7 @@ Each launch uses the latest stable release of the selected major version.
   --fresh             Start a new empty sandbox; keep old ones
   --logs              Show the latest raw/readable log paths and capture counts
   --path              Print the current sandbox's host directory
-  --opencode VERSION  Use an exact version for this launch (V1 requires 1.18.29+)
+  --opencode VERSION  Use an exact version for this launch (V1: 1.18.29+, V2: 2.6.0+)
   --dcp VERSION       Use npm DCP (e.g. latest or 3.2.0); default: local checkout
   --model MODEL       Remember a provider/model (otherwise OpenCode selects one)
   --transport TYPE    V2: websocket or http; V1: http only
@@ -48,7 +48,7 @@ Examples:
   dcp-sandbox
   dcp-sandbox --v1
   dcp-sandbox --dcp latest --fresh
-  dcp-sandbox --opencode 2.0.12 --dcp 3.2.0
+  dcp-sandbox --opencode 2.6.0 --dcp 3.2.0
   dcp-sandbox --v1 --logs
   dcp-sandbox -- --continue
   dcp-sandbox -- run --format json "Reply with OK."
@@ -126,6 +126,12 @@ async function main() {
                 (Number(version[3]) < 29 || (Number(version[3]) === 29 && version[4]))))
     )
         throw new Error("DCP's shared entrypoint requires OpenCode 1.18.29 or newer.")
+    if (
+        major === 2 &&
+        (Number(version[2]) < 6 ||
+            (Number(version[2]) === 6 && Number(version[3]) === 0 && version[4]))
+    )
+        throw new Error("DCP requires OpenCode 2.6.0 or newer within V2.")
     if (settings.model && !/^[^/]+\/.+$/.test(settings.model))
         throw new Error("--model must use provider/model format.")
     if (settings.transport && !["websocket", "http"].includes(settings.transport))
@@ -168,13 +174,11 @@ async function main() {
         image,
         join(repo, "scripts/sandbox"),
     ])
-    console.log(dcp === "local" ? "Building DCP and request logger…" : "Building request logger…")
-    if (!existsSync(join(repo, "node_modules"))) command("npm", ["ci", "--legacy-peer-deps"])
+    console.log(dcp === "local" ? "Packing DCP and request logger…" : "Packing request logger…")
     const packages = []
     const directories = [join(repo, "tests/logger")]
     if (dcp === "local") directories.unshift(repo)
     for (const directory of directories) {
-        command("npm", ["run", "build"], directory)
         const packed = JSON.parse(
             command(
                 "npm",

@@ -27,8 +27,12 @@ jobs:
               uses: actions/setup-node@v4
               with:
                   node-version: "26.4.0"
-                  cache: npm
                   registry-url: https://registry.npmjs.org
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: "1.5.0"
 
             - name: Check npm version
               id: package
@@ -48,19 +52,19 @@ jobs:
 
             - name: Install dependencies
               if: steps.package.outputs.published == 'false'
-              run: npm ci --legacy-peer-deps
+              run: bun install --frozen-lockfile --ignore-scripts
 
             - name: Format check
               if: steps.package.outputs.published == 'false'
-              run: npm run format:check
+              run: bun run format:check
 
             - name: Type check
               if: steps.package.outputs.published == 'false'
-              run: npm run typecheck
+              run: bun run typecheck
 
             - name: Test
               if: steps.package.outputs.published == 'false'
-              run: npm test
+              run: bun run test
 
             - name: Publish
               if: steps.package.outputs.published == 'false'

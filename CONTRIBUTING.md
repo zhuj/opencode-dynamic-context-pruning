@@ -25,30 +25,31 @@ This arrangement ensures the project remains Open Source while providing a path 
 
 ## Development Setup
 
-Use Node.js 26.4.0 or newer and npm, matching OpenTUI 0.8.4's Node runtime
-requirement. From your checkout:
+Use **Bun 1.5.0 or newer** for installs and development commands. CI uses Bun
+1.5.0 and the committed `bun.lock`. Also install **Node.js 26.4.0 or newer**:
+the Node test runner checks Node compatibility, the sandbox and lab use `node:sqlite`,
+and package checks and trusted publishing use npm. From your checkout:
 
 ```sh
-npm ci --legacy-peer-deps
-npm run build
+bun install --frozen-lockfile
 ```
 
-The install flag allows development against the different OpenTUI peer versions
-used by OpenCode V1 and V2. This also installs the bundled test logger's
-dependencies through the [tests/logger](tests/logger/) npm workspace.
+The frozen install includes the [test logger workspace](tests/logger/). The plugins
+load directly from source; there is no build step. The retained `package-lock.json` is
+an npm compatibility reference; development and CI install from `bun.lock`.
 
 Run the checks relevant to your changes before submitting a pull request:
 
 ```sh
-npm test                  # DCP and request-logger tests
-npm run typecheck         # TypeScript validation
-npm run check:package     # Build and validate the npm package
-npm run format:check      # Formatting
+bun run test              # DCP and request-logger tests
+bun run typecheck         # TypeScript validation
+bun run check:package     # Validate the npm package contents and entrypoints
+bun run format:check      # Formatting
 ```
 
 ## Compatibility
 
-DCP provides server and terminal integrations for OpenCode V1 and V2 (2.3.0+), using shared
+DCP provides server and terminal integrations for OpenCode V1 and V2 (2.6.0+), using shared
 package entrypoints and `dcp.jsonc` settings. Exercise both hosts when changing
 shared behavior.
 
@@ -57,7 +58,7 @@ Use [package.json](package.json) for dependency requirements and
 Host-specific behavior is implemented in [index.ts](index.ts),
 [tui.tsx](tui.tsx), and [lib/v2/](lib/v2/).
 
-The V2 adapter uses the 2.3.0 SDK's typed request-message metadata in both context and
+The V2 adapter uses the V2 SDK’s typed request-message metadata in both context and
 compaction hooks. Synthetic reports are scoped to their session ID and kept out of model
 requests; the full display text is in `description`, with empty model-facing `text`.
 
@@ -69,7 +70,7 @@ the ID format of the host they run on.
 
 ## Local Installation
 
-After building, add this checkout's absolute path to your OpenCode configuration.
+After installing dependencies, add this checkout's absolute path to your OpenCode configuration.
 
 For **V2**, use `opencode.json`:
 
@@ -89,18 +90,18 @@ separate `tui.json` (panel):
 
 ## Manual Sandbox
 
-The sandbox requires Docker, Node/npm, and saved OpenCode authentication.
+The sandbox requires Docker, Bun, Node/npm, and saved OpenCode authentication.
 The request logger is included in [tests/logger](tests/logger/); only the DCP
 checkout is needed. Complete [Development Setup](#development-setup), then run:
 
 ```sh
-npm run sandbox                 # OpenCode V2
-npm run sandbox -- --v1         # OpenCode V1
+bun run sandbox                 # OpenCode V2
+bun run sandbox --v1            # OpenCode V1
 ```
 
 Each launch uses the latest stable OpenCode release for the selected major version,
-rebuilds local DCP and the test logger, and prepares a clean Docker image. Run
-`npm run sandbox -- --help` for available options and defaults. Each launch copies
+packs local DCP and the test logger from source, and prepares a clean Docker image. Run
+`bun run sandbox --help` for available options and defaults. Each launch copies
 all saved authentication from the matching host version: V1's `auth.json`, or V2's
 credential records and account selections. OpenCode handles provider authentication
 normally inside the container; copied credentials can be refreshed there without
@@ -119,15 +120,15 @@ database. Your host project and normal OpenCode configuration are not mounted.
 Try `/dcp` for the panel or `/dcp-compress` for a compression pass.
 
 ```sh
-npm run sandbox -- --fresh                 # New profile; keep old runs
-npm run sandbox -- --logs                  # Latest log paths and capture counts
-npm run sandbox -- --path                  # Current profile's host directory
-npm run sandbox -- -- --continue           # Resume a session
-npm run sandbox -- --opencode VERSION      # Use an exact release for this launch
-npm run sandbox -- --dcp latest --fresh    # Test the published npm DCP in a new profile
-npm run sandbox -- --dcp 3.2.0             # Test a specific npm DCP release
-npm run sandbox -- --transport http        # Select V2's transport
-npm run sandbox -- --model PROVIDER/MODEL   # Select a model available to your account
+bun run sandbox --fresh                 # New profile; keep old runs
+bun run sandbox --logs                  # Latest log paths and capture counts
+bun run sandbox --path                  # Current profile’s host directory
+bun run sandbox -- --continue           # Resume a session
+bun run sandbox --opencode VERSION      # Use an exact release for this launch
+bun run sandbox --dcp latest --fresh    # Test the published npm DCP in a new profile
+bun run sandbox --dcp 3.2.0             # Test a specific npm DCP release
+bun run sandbox --transport http        # Select V2’s transport
+bun run sandbox --model PROVIDER/MODEL   # Select a model available to your account
 ```
 
 Replace `VERSION`, `PROVIDER`, and `MODEL` with the release and model you want to test.
@@ -188,8 +189,8 @@ node scripts/lab.mjs
 ```
 
 The runner prints its output directory under `/tmp/opencode/dcp-lab/`. Set
-`DCP_LAB_DIR` to override it. Add `--built` to reuse an existing DCP build.
-For real-provider checks, `node scripts/lab.mjs --live` uses the current build and
+`DCP_LAB_DIR` to override it.
+For real-provider checks, `node scripts/lab.mjs --live` packs the current source and
 saved V2 authentication. Its OpenAI Responses scenarios require access to the model
 configured in [tests/lab/live.mjs](tests/lab/live.mjs).
 

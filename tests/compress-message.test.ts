@@ -814,7 +814,7 @@ test("compress message mode skips invalid batch entries and reports issues", asy
                     summary: "Should also be skipped.",
                 },
                 {
-                    messageId: "m0002",
+                    messageId: " M0002 ",
                     topic: "Duplicate valid note",
                     summary: "Duplicate entry should be skipped.",
                 },

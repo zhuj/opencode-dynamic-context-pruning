@@ -177,6 +177,28 @@ export async function handleRecompressCommand(ctx: RecompressCommandContext): Pr
         return
     }
 
+    const targetBlockIds = new Set(target.blocks.map((block) => block.blockId))
+    for (const block of target.blocks) {
+        const activeOwner = messagesState.activeByAnchorMessageId.get(block.anchorMessageId)
+        if (
+            activeOwner === undefined ||
+            targetBlockIds.has(activeOwner) ||
+            block.consumedBlockIds.includes(activeOwner)
+        ) {
+            continue
+        }
+        const conflictingTarget = resolveCompressionTarget(messagesState, activeOwner)
+        const conflictingId = conflictingTarget?.displayId ?? activeOwner
+        await sendIgnoredMessage(
+            client,
+            sessionId,
+            `Compression ${target.displayId} cannot be re-applied while compression ${conflictingId} owns the same message. Decompress ${conflictingId} first.`,
+            params,
+            logger,
+        )
+        return
+    }
+
     const activeMessagesBefore = snapshotActiveMessages(messagesState)
     const activeBlockIdsBefore = new Set(messagesState.activeBlockIds)
 

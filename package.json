@@ -3,36 +3,28 @@
     "name": "@tarquinen/opencode-dcp",
     "version": "3.2.2",
     "type": "module",
+    "packageManager": "bun@1.5.0",
+    "engines": {
+        "bun": ">=1.5.0"
+    },
     "workspaces": [
         "tests/logger"
     ],
     "description": "OpenCode plugin that optimizes token usage by pruning obsolete tool outputs from conversation context",
-    "main": "./dist/index.js",
-    "types": "./dist/index.d.ts",
+    "main": "./index.ts",
+    "types": "./index.ts",
     "exports": {
-        ".": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js"
-        },
-        "./server": {
-            "types": "./dist/index.d.ts",
-            "import": "./dist/index.js"
-        },
-        "./tui": {
-            "types": "./dist/tui.d.ts",
-            "import": "./tui.tsx"
-        }
+        ".": "./index.ts",
+        "./server": "./index.ts",
+        "./tui": "./tui.tsx"
     },
     "scripts": {
-        "clean": "rm -rf dist",
-        "build": "npm run clean && tsup && tsc --emitDeclarationOnly",
-        "verify:package": "node scripts/verify-package.mjs",
-        "check:package": "npm run build && npm run verify:package",
-        "prepublishOnly": "npm run check:package",
+        "check:package": "bun scripts/verify-package.mjs",
+        "prepublishOnly": "bun run check:package",
         "dev": "opencode plugin dev",
         "sandbox": "node scripts/sandbox.mjs",
-        "typecheck": "tsc --noEmit && npm run typecheck --workspace=tests/logger",
-        "test": "node --import tsx --test tests/*.test.ts && npm test --workspace=tests/logger",
+        "typecheck": "tsc --noEmit && bun run --cwd tests/logger typecheck",
+        "test": "node --import tsx --test tests/*.test.ts && bun run --cwd tests/logger test",
         "format": "prettier --write .",
         "format:check": "prettier --check .",
         "dcp": "tsx scripts/print.ts"
@@ -58,31 +50,36 @@
     "license": "AGPL-3.0-or-later",
     "peerDependencies": {
         "@opencode-ai/plugin": ">=1.18.29",
-        "@opencode/plugin": "^2.3.0"
+        "@opencode/plugin": "^2.6.0"
     },
     "dependencies": {
         "@anthropic-ai/tokenizer": "^0.0.4",
-        "@opencode-ai/sdk": "^1.4.3",
-        "@opencode/ai": "^2.3.0",
+        "@opencode-ai/sdk": "^1.19.6",
+        "@opencode/ai": "^2.6.0",
         "@opentui/core": "^0.8.4",
         "@opentui/solid": "^0.8.4",
+        "js-tiktoken": "^1.0.21",
         "jsonc-parser": "^3.3.1",
-        "solid-js": "^1.9.19"
+        "solid-js": "^1.9.21"
     },
     "devDependencies": {
-        "@opencode-ai/plugin": "^1.18.29",
-        "@opencode/plugin": "^2.3.0",
-        "@opencode/theme": "^2.3.0",
-        "@types/node": "^25.5.0",
-        "prettier": "^3.8.1",
+        "@opencode-ai/plugin": "^1.19.6",
+        "@opencode/plugin": "^2.6.0",
+        "@opencode/theme": "^2.6.0",
+        "@types/node": "^25.9.13",
+        "effect": "4.1.0",
+        "prettier": "^3.10.3",
         "tsup": "^8.5.1",
-        "tsx": "^4.21.0",
-        "typescript": "^6.0.2"
+        "tsx": "^4.23.16",
+        "typescript": "^6.0.3"
     },
     "overrides": {
         "@babel/core": "7.29.7",
         "@opencode-ai/plugin": {
             "effect": "4.0.0-rc.112"
+        },
+        "babel-plugin-jsx-dom-expressions": {
+            "parse5": "8.1.1"
         },
         "cross-spawn": "7.1.2",
         "esbuild": "0.28.1",
@@ -90,7 +87,7 @@
         "zod": "4.6.7"
     },
     "files": [
-        "dist/",
+        "index.ts",
         "lib/",
         "server.js",
         "tui.tsx",

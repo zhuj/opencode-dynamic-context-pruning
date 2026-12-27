@@ -159,23 +159,19 @@ export function resolveMessages(
     const seenMessageIds = new Set<string>()
 
     for (const entry of args.content) {
-        const normalizedMessageId = entry.messageId.trim()
-        if (seenMessageIds.has(normalizedMessageId)) {
-            issues.push({ kind: "duplicate", messageId: normalizedMessageId })
-            continue
-        }
-
         try {
             const plan = resolveMessage(
-                {
-                    ...entry,
-                    messageId: normalizedMessageId,
-                },
+                { ...entry, messageId: entry.messageId.trim() },
                 searchContext,
                 state,
                 config,
             )
-            seenMessageIds.add(plan.entry.messageId)
+            const canonicalRef = plan.entry.messageId
+            if (seenMessageIds.has(canonicalRef)) {
+                issues.push({ kind: "duplicate", messageId: canonicalRef })
+                continue
+            }
+            seenMessageIds.add(canonicalRef)
             plans.push(plan)
         } catch (error: any) {
             if (error instanceof SoftIssue) {

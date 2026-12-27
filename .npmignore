@@ -1,7 +1,6 @@
 # Development files
 node_modules/
 logs/
-dist/logs/
 *.log
 .DS_Store
 tsconfig.json
@@ -12,9 +11,6 @@ bun.lock
 ANALYSIS.md
 docs/
 notes/
-
-# Server source file (server runtime ships dist/)
-index.ts
 
 # Git
 .git/

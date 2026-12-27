@@ -63,7 +63,7 @@ DCP uses its own config file, searched in order:
 
 Each level overrides the previous, so project settings take priority over global. Restart OpenCode after making config changes.
 
-The V2 integration requires **OpenCode 2.3.0 or newer within V2**. Pruning notifications
+The V2 integration requires **OpenCode 2.6.0 or newer within V2**. Pruning notifications
 and slash-command reports appear as synthetic notices only in the originating session's
 conversation. Concurrent sessions keep their own reports; session notifications do not
 use global toasts. Both `pruneNotificationType` values use this display;
@@ -88,10 +88,12 @@ OpenCode V1 retains its chat/toast selection.
     "$schema": "https://raw.githubusercontent.com/Opencode-DCP/opencode-dynamic-context-pruning/master/dcp.schema.json",
     // Enable or disable the plugin
     "enabled": true,
-    // Automatically update npm-installed DCP when a newer npm latest is available.
-    // Version-locked plugin specs are not updated.
+    // OpenCode V1 only: check for updates to eligible npm-installed DCP versions.
+    // Version-locked plugin specs are not updated. DCP does not run this updater on V2.
     "autoUpdate": true,
     // Enable debug logging to ~/.config/opencode/logs/dcp/
+    // Captures can contain conversation text, reasoning, and tool inputs and outputs.
+    // Handle logs as sensitive; new permissions do not change existing logs.
     "debug": false,
     // Notification display: "off", "minimal", or "detailed"
     "pruneNotification": "detailed",

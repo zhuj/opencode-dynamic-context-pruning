@@ -5,8 +5,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { once } from "node:events"
 import { WebSocket, WebSocketServer } from "ws"
-import { Capture } from "../dist/log.js"
-import { setup } from "../dist/v2.js"
+import { Capture } from "../log.ts"
+import { setup } from "../v2.ts"
 import { createRelay } from "../relay.mjs"
 
 async function temporary(t) {
